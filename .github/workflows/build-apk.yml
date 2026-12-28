@@ -23,56 +23,44 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Verify source ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP="TENXO_SETTING_PRO_v2_SOURCE-2.zip"
-          if [ ! -f "$ZIP" ]; then
-            echo "::error::ZIP tidak ditemukan di root repository."
-            ls -lah
-            exit 1
-          fi
-          unzip -t "$ZIP"
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Extract Android project
+      - name: Extract project
         id: project
         shell: bash
         run: |
           set -euo pipefail
+
           mkdir -p source
           unzip -q TENXO_SETTING_PRO_v2_SOURCE-2.zip -d source
 
-          FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+          FILE="$(find source -type f \( \
+            -name settings.gradle.kts -o \
+            -name settings.gradle \
+          \) -print -quit)"
 
           if [ -z "$FILE" ]; then
-            echo "::error::settings.gradle.kts tidak ditemukan."
+            echo "::error::Gradle settings file tidak ditemukan."
             find source -maxdepth 5 -type f
             exit 1
           fi
 
           DIR="$(dirname "$FILE")"
 
-          if [ ! -f "$DIR/gradlew" ]; then
-            echo "::error::gradlew tidak ditemukan."
-            exit 1
-          fi
-
-          if [ ! -f "$DIR/app/build.gradle.kts" ]; then
-            echo "::error::app/build.gradle.kts tidak ditemukan."
+          if [ ! -f "$DIR/app/build.gradle.kts" ] && \
+             [ ! -f "$DIR/app/build.gradle" ]; then
+            echo "::error::Konfigurasi app Gradle tidak ditemukan."
             exit 1
           fi
 
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
 
       - name: Build APK
         shell: bash
@@ -81,8 +69,14 @@ jobs:
         run: |
           set -euo pipefail
           cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon :app:assembleDebug
+          else
+            echo "Gradle wrapper tidak tersedia, menggunakan Gradle runner."
+            gradle --no-daemon :app:assembleDebug
+          fi
 
       - name: Verify APK
         shell: bash
@@ -92,7 +86,6 @@ jobs:
           set -euo pipefail
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          echo "APK BERHASIL DIBUAT"
           ls -lh "$APK"
 
       - name: Upload APK
