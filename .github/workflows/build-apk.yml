@@ -1,14 +1,21 @@
 
-name: TENXO ELITE FINAL BUILD
+name: TENXO SETTING APK BUILDER
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'TENXO_SETTING_ELITE_v3_SOURCE.zip'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build TENXO APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -16,57 +23,69 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Verify source
+      - name: Verify ZIP
         shell: bash
         run: |
-          set -e
-          test -f TENXO_SETTING_ELITE_v3_SOURCE.zip
-          unzip -t TENXO_SETTING_ELITE_v3_SOURCE.zip
+          set -euo pipefail
+          ZIP="TENXO_SETTING_ELITE_v3_SOURCE.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::ZIP sumber tidak ditemukan: $ZIP"
+            exit 1
+          fi
+          unzip -t "$ZIP"
 
-      - name: Extract project
+      - name: Extract Android project
+        id: project
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
           mkdir -p source
           unzip -q TENXO_SETTING_ELITE_v3_SOURCE.zip -d source
 
-          PROJECT="$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)"
+          FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+          if [ -z "$FILE" ]; then
+            echo "::error::settings.gradle.kts tidak ditemukan"
+            exit 1
+          fi
 
-          test -n "$PROJECT"
-          test -f "$PROJECT/gradlew"
-          test -f "$PROJECT/app/build.gradle.kts"
-
-          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+          DIR="$(dirname "$FILE")"
+          test -f "$DIR/gradlew"
+          test -f "$DIR/app/build.gradle.kts"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build APK
         shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.dir }}
         run: |
-          set -e
-          cd "$PROJECT"
+          set -euo pipefail
+          cd "$PROJECT_DIR"
           chmod +x gradlew
           ./gradlew --no-daemon :app:assembleDebug
 
       - name: Verify APK
         shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.dir }}
         run: |
-          set -e
-          APK="$PROJECT/app/build/outputs/apk/debug/app-debug.apk"
+          set -euo pipefail
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          echo "APK berhasil dibuat."
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: TENXO-SETTING-APK
-          path: source/**/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
