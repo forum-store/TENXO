@@ -1,0 +1,87 @@
+
+name: TENXO SETTING ELITE BUILDER
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'TENXO_SETTING_ELITE_v3_SOURCE.zip'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Check source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f TENXO_SETTING_ELITE_v3_SOURCE.zip
+          unzip -t TENXO_SETTING_ELITE_v3_SOURCE.zip
+
+      - name: Extract project
+        id: project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p source
+          unzip -q TENXO_SETTING_ELITE_v3_SOURCE.zip -d source
+
+          GRADLE_FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "::error::Gradle project not found"
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$GRADLE_FILE")"
+
+          test -f "$PROJECT_DIR/gradlew"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.dir }}
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Check APK
+        shell: bash
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.dir }}
+        run: |
+          set -euo pipefail
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          echo "APK READY"
+          ls -lh "$APK"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TENXO-SETTING-ELITE-APK
+          path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
