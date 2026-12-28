@@ -1,5 +1,5 @@
 
-name: TENXO SETTING APK BUILDER
+name: TENXO SETTING ELITE BUILDER
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
     branches:
       - main
     paths:
-      - 'TENXO_SETTING_ELITE_v3_SOURCE.zip'
+      - 'TENXO_SETTING_PRO_v2_SOURCE-2.zip'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -29,13 +29,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Verify ZIP
+      - name: Verify source ZIP
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="TENXO_SETTING_ELITE_v3_SOURCE.zip"
+          ZIP="TENXO_SETTING_PRO_v2_SOURCE-2.zip"
           if [ ! -f "$ZIP" ]; then
-            echo "::error::ZIP sumber tidak ditemukan: $ZIP"
+            echo "::error::ZIP tidak ditemukan di root repository."
+            ls -lah
             exit 1
           fi
           unzip -t "$ZIP"
@@ -46,17 +47,28 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p source
-          unzip -q TENXO_SETTING_ELITE_v3_SOURCE.zip -d source
+          unzip -q TENXO_SETTING_PRO_v2_SOURCE-2.zip -d source
 
           FILE="$(find source -type f -name settings.gradle.kts -print -quit)"
+
           if [ -z "$FILE" ]; then
-            echo "::error::settings.gradle.kts tidak ditemukan"
+            echo "::error::settings.gradle.kts tidak ditemukan."
+            find source -maxdepth 5 -type f
             exit 1
           fi
 
           DIR="$(dirname "$FILE")"
-          test -f "$DIR/gradlew"
-          test -f "$DIR/app/build.gradle.kts"
+
+          if [ ! -f "$DIR/gradlew" ]; then
+            echo "::error::gradlew tidak ditemukan."
+            exit 1
+          fi
+
+          if [ ! -f "$DIR/app/build.gradle.kts" ]; then
+            echo "::error::app/build.gradle.kts tidak ditemukan."
+            exit 1
+          fi
+
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - name: Setup Gradle
@@ -80,12 +92,13 @@ jobs:
           set -euo pipefail
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
+          echo "APK BERHASIL DIBUAT"
           ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: TENXO-SETTING-APK
+          name: TENXO-SETTING-ELITE-APK
           path: ${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
