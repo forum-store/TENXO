@@ -1,0 +1,61 @@
+
+name: Build TENXO SETTING ELITE
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'TENXO_SETTING_ELITE_v3_SOURCE.zip'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Check source ZIP
+        run: |
+          ZIP_FILE="./TENXO_SETTING_ELITE_v3_SOURCE.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "Source ZIP tidak ditemukan!"
+            ls -lah
+            exit 1
+          fi
+          unzip -t "$ZIP_FILE"
+
+      - name: Extract Android project
+        run: |
+          mkdir -p source
+          unzip -q TENXO_SETTING_ELITE_v3_SOURCE.zip -d source
+          PROJECT_DIR="$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "settings.gradle.kts tidak ditemukan!"
+            find source -maxdepth 4 -type f
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TENXO-SETTING-ELITE-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
